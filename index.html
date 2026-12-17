@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tetris en la cortina</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an arcade cabinet for the living room; quick, playful, one-handed on a phone.
+   IDEA: the phone is the joypad, the curtain is the screen; the page mirrors the curtain bulb by bulb.
+   PICTURE: the live LED mirror at the top, then a chunky arcade joypad.
+   COLOUR and TYPE: near-black cabinet, warm white ink, arcade red buttons, block colours only from the pieces; Silkscreen titles, Nunito text.
+   LAYOUT: phone column: status, mirror, score, joypad, then test and settings drawers. */
+:root{color-scheme:dark;--bg:#111015;--card:#1c1a22;--line:#34303d;--ink:#f5efe6;--mute:#b3aab8;--acc:#ff4438;--ok:#4fd58a;--warn:#ffc531}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:Silkscreen,monospace;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(24px,6.4vw,34px)}
+h2{font-size:18px}
+.wrap{max-width:560px;margin:0 auto;padding:14px 14px 50px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pill{font-size:14px;font-weight:700;padding:6px 12px;border-radius:99px;background:#2a2631;color:var(--mute)}
+.pill.on{background:#123a25;color:var(--ok)}
+.bar{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:12px}
+button{font:inherit;font-weight:800;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#2a2631;color:var(--ink);padding:0 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+#msg{margin:8px 2px 0;font-size:14px;color:var(--mute)}
+#msg.err{color:#ff9a8f}
+.screen{margin-top:12px;background:#09080b;border:1px solid var(--line);border-radius:16px;padding:10px}
+#cv{width:100%;display:block}
+.score{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;text-align:center}
+.score div{background:#17151c;border-radius:10px;padding:6px 2px}
+.score b{display:block;font-family:Silkscreen,monospace;font-size:20px}
+.score span{font-size:13px;color:var(--mute)}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;touch-action:none}
+.pad button{min-height:72px;font-size:28px;border-radius:18px;background:#26222d;box-shadow:0 5px 0 #0c0b10}
+.pad button:active,.pad button.down{transform:translateY(3px);box-shadow:0 2px 0 #0c0b10;background:#3a3444}
+.pad .rot{background:var(--acc);border-color:var(--acc);box-shadow:0 5px 0 #8a1b14;color:#fff}
+.pad .rot.down,.pad .rot:active{background:#e0372c;box-shadow:0 2px 0 #8a1b14}
+.pad small{display:block;font-size:12px;font-weight:700;opacity:.85}
+.under{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:12px}
+summary{list-style:none;cursor:pointer;padding:14px 16px;min-height:50px;display:flex;align-items:center;justify-content:space-between}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg)}
+details[open] summary::after{transform:rotate(-135deg)}
+.body{padding:0 16px 16px;display:grid;gap:12px}
+.hint{color:var(--mute);font-size:14px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;font-weight:700}
+.sw input[type=checkbox]{width:46px;height:26px;accent-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.step{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700}
+.step div{display:flex;align-items:center;gap:6px}
+.step button{width:46px;padding:0;font-size:22px}
+.step output{min-width:2ch;text-align:center;font-size:18px}
+.val{color:var(--mute);font-weight:600}
+@media(prefers-reduced-motion:reduce){.pad button{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Tetris en la cortina</h1><span class="pill" id="pill">Sin conectar</span></div>
+  <div class="bar"><button class="primary" id="connect">Conectar cortina</button><button id="start">Empezar</button></div>
+  <p id="msg">Cierra Surplife del todo antes de conectar: la cortina solo acepta un móvil a la vez.</p>
+
+  <div class="screen"><canvas id="cv" width="600" height="600" aria-label="Espejo de la cortina"></canvas>
+    <div class="score"><div><b id="sLines">0</b><span>líneas</span></div><div><b id="sLevel">1</b><span>nivel</span></div><div><b id="sScore">0</b><span>puntos</span></div><div><b id="sRate">0</b><span>envíos/s</span></div></div>
+  </div>
+
+  <div class="pad" id="pad">
+    <button data-a="ccw" aria-label="Girar a la izquierda">⟲<small>girar</small></button>
+    <button data-a="drop" aria-label="Caída instantánea">⤓<small>soltar</small></button>
+    <button data-a="cw" class="rot" aria-label="Girar a la derecha">⟳<small>girar</small></button>
+    <button data-a="left" aria-label="Izquierda">◀</button>
+    <button data-a="down" aria-label="Bajar">▼</button>
+    <button data-a="right" aria-label="Derecha">▶</button>
+  </div>
+  <div class="under"><button id="pause">Pausa</button><button id="disconnect">Desconectar</button></div>
+  <p class="hint" style="margin-top:10px">También puedes jugar con un mando Bluetooth emparejado al móvil (cruceta, A/B para girar, arriba o Y para soltar, Start para pausa).</p>
+
+  <details>
+    <summary><h2>Pruebas</h2></summary>
+    <div class="body">
+      <p class="hint">Sirven para comprobar la orientación y la velocidad antes de jugar.</p>
+      <div class="row">
+        <button data-t="off">Apagar todo</button>
+        <button data-t="corners">Esquinas</button>
+        <button data-t="sweep">Barrido</button>
+        <button data-t="speed">Velocidad (5 s)</button>
+      </div>
+      <p class="hint" id="testInfo">Esquinas: arriba izquierda rojo, arriba derecha verde, abajo izquierda azul, abajo derecha blanco.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><h2>Ajustes</h2></summary>
+    <div class="body">
+      <div class="step"><span>Filas ocultas arriba</span><div><button data-h="-1" aria-label="Menos filas ocultas">−</button><output id="vHidden"></output><button data-h="1" aria-label="Más filas ocultas">+</button></div></div>
+      <label class="f"><span class="sw" style="min-height:0">Brillo <span class="val" id="vBright"></span></span><input type="range" id="bright" min="10" max="100" step="5"></label>
+      <label class="f"><span class="sw" style="min-height:0">Pausa entre envíos <span class="val" id="vGap"></span></span><input type="range" id="gap" min="0" max="40" step="2"></label>
+      <p class="hint">Si la cortina se salta cambios o se queda a medias, sube un poco la pausa.</p>
+      <label class="f"><span class="sw" style="min-height:0">Nivel inicial <span class="val" id="vStart"></span></span><input type="range" id="startLevel" min="1" max="10" step="1"></label>
+      <label class="sw">La primera tira está a la izquierda<input type="checkbox" id="firstLeft"></label>
+      <label class="sw">El primer LED de cada tira está arriba<input type="checkbox" id="firstTop"></label>
+      <label class="sw">Tiras en zigzag<input type="checkbox" id="zigzag"></label>
+      <p class="hint">Valores medidos en tu cortina: primera tira a la izquierda, primer LED arriba, sin zigzag.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const W = 20, H = 20, N = W * H;
+const DEF = {hidden: 4, bright: 70, gap: 6, startLevel: 1, firstLeft: true, firstTop: true, zigzag: false};
+let S = {...DEF};
+try { S = {...DEF, ...JSON.parse(localStorage.getItem('tetris-cortina') || '{}')}; } catch (e) {}
+const save = () => { try { localStorage.setItem('tetris-cortina', JSON.stringify(S)); } catch (e) {} };
+
+// palette: [hue degrees, saturation %, value %]
+const PAL = [[0,0,0],[185,100,100],[55,100,100],[285,100,100],[120,100,100],[0,100,100],[230,100,100],[28,100,100],[0,0,16],[0,0,100],[190,70,35],[40,100,100]];
+const OFF = 0, WALL = 8, FLASH = 9, BAR = 10, GOLD = 11;
+
+// ---------------- protocol (measured from Surplife) ----------------
+let seq = 0;
+function frameSingle(cmd) {
+  const L = cmd.length, v = new Uint8Array(9 + L);
+  v.set([0x01, seq, 0x80, 0x00, L >> 8, L & 255, (L + 1) >> 8, (L + 1) & 255, 0x0a]); v.set(cmd, 9);
+  seq = (seq + 1) & 255; return v;
+}
+function framesMulti(cmd, chunk = 500) {
+  const body = new Uint8Array(1 + cmd.length); body[0] = 0x0a; body.set(cmd, 1);
+  const out = [], s = seq; let off = 0, idx = 0;
+  while (off < body.length) {
+    const part = body.subarray(off, off + chunk), last = off + chunk >= body.length;
+    const head = idx === 0 ? [0x41, s, last ? 0x80 : 0x00, 0x00, cmd.length >> 8, cmd.length & 255, part.length >> 8, part.length & 255]
+                           : [0x41, s, last ? 0x80 : 0x00, idx, part.length >> 8, part.length & 255];
+    const v = new Uint8Array(head.length + part.length); v.set(head); v.set(part, head.length); out.push(v);
+    off += chunk; idx++;
+  }
+  seq = (seq + 1) & 255; return out;
+}
+function hsvBytes(ci) {
+  const [h, s, v] = PAL[ci];
+  return [Math.round(h / 2) % 180, s, ci === OFF ? 0 : Math.max(1, Math.round(v * S.bright / 100))];
+}
+function paintCmd(ci, leds) {
+  const c = new Uint8Array(55); c[0] = 0xe2; c[1] = 0x06; c.set(hsvBytes(ci), 2);
+  for (const i of leds) c[5 + (i >> 3)] |= 0x80 >> (i & 7);
+  return c;
+}
+
+// ---------------- curtain state ----------------
+const desired = new Uint8Array(N), sent = new Int16Array(N).fill(-1);
+let chr = null, dev = null, sending = false, writes = 0;
+const VW = W; let VH = H - S.hidden;
+let frame = new Uint8Array(VW * VH);
+function ledIndex(x, y) {
+  const col = S.firstLeft ? x : W - 1 - x;
+  let row = S.firstTop ? y : H - 1 - y;
+  if (S.zigzag && col % 2 === 1) row = H - 1 - row;
+  return col * H + row;
+}
+function commit() {
+  desired.fill(OFF);
+  for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) desired[ledIndex(x, y + S.hidden)] = frame[y * VW + x];
+  drawMirror(); pump();
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function rawWrite(v) {
+  if (chr.writeValueWithoutResponse) await chr.writeValueWithoutResponse(v); else await chr.writeValue(v);
+  writes++;
+}
+async function pump() {
+  if (sending || !chr) return;
+  sending = true;
+  try {
+    for (;;) {
+      const groups = new Map();
+      for (let i = 0; i < N; i++) { const c = desired[i]; if (c !== sent[i]) { let g = groups.get(c); if (!g) groups.set(c, g = []); g.push(i); } }
+      if (!groups.size) break;
+      for (const c of [...groups.keys()].sort((a, b) => a - b)) {
+        const leds = groups.get(c);
+        await rawWrite(frameSingle(paintCmd(c, leds)));
+        for (const i of leds) sent[i] = c;
+        if (S.gap) await sleep(S.gap);
+      }
+    }
+  } catch (e) { say('Error al enviar: ' + e.message, true); }
+  finally { sending = false; }
+}
+setInterval(() => { $('sRate').textContent = writes; writes = 0; }, 1000);
+
+function say(t, err) { const m = $('msg'); m.textContent = t; m.className = err ? 'err' : ''; }
+function setPill(on, t) { const p = $('pill'); p.textContent = t; p.className = 'pill' + (on ? ' on' : ''); }
+
+async function connect() {
+  if (!navigator.bluetooth) { say('Este navegador no permite Bluetooth desde una web. Ábrela en Chrome para Android.', true); return; }
+  try {
+    dev = await navigator.bluetooth.requestDevice({filters: [{namePrefix: 'IOTBT'}, {services: [0xffff]}], optionalServices: [0xffff]});
+  } catch (e) {
+    if (e.name === 'NotFoundError') say('No se eligió ninguna cortina. Si no aparece, cierra Surplife y vuelve a probar.', true);
+    else say('El navegador ha bloqueado el Bluetooth en esta página (' + e.name + ').', true);
+    return;
+  }
+  try {
+    setPill(false, 'Conectando…');
+    dev.addEventListener('gattserverdisconnected', () => { chr = null; setPill(false, 'Desconectada'); say('Se ha perdido la conexión. Pulsa «Conectar cortina».', true); });
+    const server = await dev.gatt.connect();
+    const svc = await server.getPrimaryService(0xffff);
+    chr = await svc.getCharacteristic(0xff01);
+    try { const n = await svc.getCharacteristic(0xff02); await n.startNotifications(); } catch (e) {}
+    // same "blank canvas" that Surplife sends when the drawing mode opens
+    try { const blank = new Uint8Array(802); blank[0] = 0xe2; blank[1] = 0x0e; for (const v of framesMulti(blank)) await rawWrite(v); } catch (e) {}
+    sent.fill(-1);
+    setPill(true, 'Conectada: ' + (dev.name || 'cortina'));
+    say('Conectada. Pulsa «Empezar» para jugar.');
+    commit();
+  } catch (e) { chr = null; setPill(false, 'Sin conectar'); say('No se pudo conectar: ' + e.message + '. ¿Está Surplife cerrada?', true); }
+}
+$('connect').addEventListener('click', connect);
+$('disconnect').addEventListener('click', () => { if (dev && dev.gatt.connected) dev.gatt.disconnect(); chr = null; setPill(false, 'Sin conectar'); });
+
+// ---------------- mirror on the phone ----------------
+const cv = $('cv'), ctx = cv.getContext('2d');
+function rgb(ci) {
+  if (ci === OFF) return null;
+  const [h, s, v] = PAL[ci], vv = Math.max(0.25, v / 100) , ss = s / 100;
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * vv * (1 - ss * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return `rgb(${f(5)},${f(3)},${f(1)})`;
+}
+function drawMirror() {
+  const w = cv.clientWidth || 500, dpr = Math.min(2, devicePixelRatio || 1), cell = w / W;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr); cv.style.height = w + 'px'; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#09080b'; ctx.fillRect(0, 0, w, w);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const cx = (x + .5) * cell, cy = (y + .5) * cell;
+    ctx.beginPath();
+    if (y < S.hidden) { ctx.strokeStyle = '#3a2a30'; ctx.lineWidth = 1; ctx.arc(cx, cy, cell * .14, 0, 7); ctx.stroke(); continue; }
+    const c = rgb(frame[(y - S.hidden) * VW + x]);
+    if (!c) { ctx.fillStyle = '#25222b'; ctx.arc(cx, cy, cell * .12, 0, 7); }
+    else { ctx.shadowColor = c; ctx.shadowBlur = cell * .6; ctx.fillStyle = c; ctx.arc(cx, cy, cell * .36, 0, 7); }
+    ctx.fill(); ctx.shadowBlur = 0;
+  }
+}
+new ResizeObserver(drawMirror).observe(cv);
+
+// ---------------- Tetris ----------------
+const SH = [null,
+  [[0,1],[1,1],[2,1],[3,1]], [[1,0],[2,0],[1,1],[2,1]], [[1,0],[0,1],[1,1],[2,1]],
+  [[1,0],[2,0],[0,1],[1,1]], [[0,0],[1,0],[1,1],[2,1]], [[0,0],[0,1],[1,1],[2,1]], [[2,0],[0,1],[1,1],[2,1]]];
+const SIZE = [0, 4, 4, 3, 3, 3, 3, 3];
+const FW = 10, FX = 5;
+let FH = VH, board, cur, nextT, bag = [], state = 'idle', lines = 0, score = 0, level = 1, lastFall = 0, flashRows = [], flashT = 0, overT = 0;
+
+function cells(p) {
+  const n = SIZE[p.t];
+  return SH[p.t].map(([x, y]) => { let a = x, b = y; if (p.t !== 2) for (let r = 0; r < p.r; r++) [a, b] = [n - 1 - b, a]; return [p.x + a, p.y + b]; });
+}
+function hits(p) { return cells(p).some(([x, y]) => x < 0 || x >= FW || y >= FH || (y >= 0 && board[y * FW + x])); }
+function draw7() { if (!bag.length) { bag = [1,2,3,4,5,6,7]; for (let i = 6; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } } return bag.pop(); }
+function spawn() {
+  const t = nextT || draw7(); nextT = draw7();
+  cur = {t, r: 0, x: 3, y: 0};
+  cur.y = -Math.min(...cells(cur).map(c => c[1] - cur.y));
+  if (hits(cur)) gameOver();
+}
+function newGame() {
+  FH = VH; board = new Uint8Array(FW * FH); lines = 0; score = 0; level = S.startLevel; bag = []; nextT = 0;
+  state = 'play'; spawn(); lastFall = performance.now(); render(); updScore();
+}
+function speed() { return Math.max(60, 800 * Math.pow(0.82, level - 1)); }
+function move(dx, dy) { const p = {...cur, x: cur.x + dx, y: cur.y + dy}; if (hits(p)) return false; cur = p; return true; }
+function rotate(d) {
+  if (cur.t === 2) return;
+  const r = (cur.r + d + 4) % 4;
+  for (const [kx, ky] of [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1]]) { const p = {...cur, r, x: cur.x + kx, y: cur.y + ky}; if (!hits(p)) { cur = p; return; } }
+}
+function lock() {
+  for (const [x, y] of cells(cur)) { if (y < 0) { gameOver(); return; } board[y * FW + x] = cur.t; }
+  const full = []; for (let y = 0; y < FH; y++) { let f = true; for (let x = 0; x < FW; x++) if (!board[y * FW + x]) { f = false; break; } if (f) full.push(y); }
+  if (full.length) { flashRows = full; flashT = performance.now(); state = 'clear'; cur = null; }
+  else spawn();
+}
+function finishClear() {
+  const n = flashRows.length;
+  for (const y of flashRows) { board.copyWithin(FW, 0, y * FW); board.fill(0, 0, FW); }
+  lines += n; score += [0, 100, 300, 500, 800][n] * level; level = Math.max(level, S.startLevel + Math.floor(lines / 10));
+  flashRows = []; state = 'play'; spawn(); updScore();
+}
+function gameOver() { state = 'over'; overT = performance.now(); cur = null; say('¡Fin de la partida! ' + lines + ' líneas, ' + score + ' puntos. Pulsa «Empezar» para otra.'); }
+function updScore() { $('sLines').textContent = lines; $('sLevel').textContent = level; $('sScore').textContent = score; }
+
+function render(now = performance.now()) {
+  frame.fill(OFF);
+  const put = (x, y, c) => { if (x >= 0 && x < VW && y >= 0 && y < VH) frame[y * VW + x] = c; };
+  for (let y = 0; y < VH; y++) { put(FX - 1, y, WALL); put(FX + FW, y, WALL); }
+  if (state === 'idle') {
+    // gentle attract screen: a T piece and walls
+    [[1,0],[0,1],[1,1],[2,1]].forEach(([x, y]) => put(FX + 3 + x, Math.floor(VH / 2) - 1 + y, 3));
+    render.done = true; return;
+  }
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const c = board[y * FW + x]; if (c) put(FX + x, y, c); }
+  if (state === 'clear') { const on = Math.floor((now - flashT) / 90) % 2 === 0; for (const y of flashRows) for (let x = 0; x < FW; x++) put(FX + x, y, on ? FLASH : OFF); }
+  if (state === 'over') { const k = Math.min(FH, Math.floor((now - overT) / 60)); for (let i = 0; i < k; i++) for (let x = 0; x < FW; x++) put(FX + x, FH - 1 - i, 5); }
+  if (cur) for (const [x, y] of cells(cur)) put(FX + x, y, cur.t);
+  if (nextT) { const sh = SH[nextT], my = Math.min(...sh.map(c => c[1])); sh.forEach(([x, y]) => put(16 + x, 1 + y - my, nextT)); }
+  const lit = Math.min(lines, 4 * VH); for (let k = 0; k < lit; k++) put(k % 4, VH - 1 - Math.floor(k / 4), level > 9 ? GOLD : BAR);
+  if (state === 'paused') for (let y = 0; y < VH; y++) { put(FX - 1, y, FLASH); put(FX + FW, y, FLASH); }
+}
+
+// ---------------- input ----------------
+const held = {};
+const REP = {left: [170, 55], right: [170, 55], down: [0, 45]};
+function act(a) {
+  if (a === 'pause') { if (state === 'play') { state = 'paused'; } else if (state === 'paused') { state = 'play'; lastFall = performance.now(); } else if (state !== 'clear') newGame(); return redraw(); }
+  if (state !== 'play' || !cur) { if (a === 'cw' || a === 'drop') { if (state === 'idle' || state === 'over') newGame(); } return; }
+  if (a === 'left') move(-1, 0); else if (a === 'right') move(1, 0);
+  else if (a === 'down') { if (move(0, 1)) score += 1; else lock(); lastFall = performance.now(); }
+  else if (a === 'cw') rotate(1); else if (a === 'ccw') rotate(-1);
+  else if (a === 'drop') { let n = 0; while (move(0, 1)) n++; score += 2 * n; lock(); lastFall = performance.now(); }
+  updScore(); redraw();
+}
+function press(a) { if (held[a]) return; held[a] = {t: performance.now(), next: 0}; act(a); if (REP[a]) held[a].next = performance.now() + (REP[a][0] || REP[a][1]); }
+function release(a) { delete held[a]; }
+$('pad').querySelectorAll('button').forEach(b => {
+  const a = b.dataset.a;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down'); press(a); if (navigator.vibrate) navigator.vibrate(8); });
+  const up = () => { b.classList.remove('down'); release(a); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+});
+const KEYS = {ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'cw', z: 'ccw', x: 'cw', ' ': 'drop', p: 'pause', Escape: 'pause', Enter: 'pause'};
+addEventListener('keydown', e => { const a = KEYS[e.key]; if (a) { e.preventDefault(); if (!e.repeat) press(a); } });
+addEventListener('keyup', e => { const a = KEYS[e.key]; if (a) release(a); });
+$('start').addEventListener('click', () => { testing = false; newGame(); say(chr ? '¡A jugar!' : 'Jugando solo en el móvil: conecta la cortina para verlo en grande.'); });
+$('pause').addEventListener('click', () => act('pause'));
+
+const GP = {14: 'left', 15: 'right', 13: 'down', 12: 'drop', 0: 'cw', 1: 'ccw', 2: 'ccw', 3: 'drop', 9: 'pause', 8: 'pause'};
+const gpPrev = {};
+function pollPads() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of pads) {
+    if (!gp) continue;
+    for (const [i, a] of Object.entries(GP)) {
+      let on = gp.buttons[i] && gp.buttons[i].pressed;
+      if (!on && gp.axes.length >= 2) { if (a === 'left') on = gp.axes[0] < -0.6; if (a === 'right') on = gp.axes[0] > 0.6; if (a === 'down' && i === '13') on = gp.axes[1] > 0.6; }
+      const k = gp.index + ':' + i;
+      if (on && !gpPrev[k]) press(a); if (!on && gpPrev[k]) release(a);
+      gpPrev[k] = on;
+    }
+  }
+}
+
+// ---------------- loop ----------------
+let testing = false, lastKey = '';
+function redraw() { if (testing) return; render(); const key = frame.join(''); if (key !== lastKey) { lastKey = key; commit(); } }
+function tick(now) {
+  pollPads();
+  for (const [a, h] of Object.entries(held)) if (REP[a] && now >= h.next) { act(a); h.next = now + REP[a][1]; }
+  if (state === 'play' && cur && now - lastFall >= speed()) { lastFall = now; if (!move(0, 1)) lock(); }
+  if (state === 'clear' && now - flashT > 360) finishClear();
+  if (state === 'over' && now - overT > 60 * FH + 1500) { state = 'idle'; }
+  redraw();
+  requestAnimationFrame(tick);
+}
+
+// ---------------- tests ----------------
+document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', async () => {
+  testing = true; state = state === 'play' ? 'paused' : state; const t = b.dataset.t;
+  const show = () => { lastKey = ''; commit(); };
+  if (t === 'off') { frame.fill(OFF); show(); $('testInfo').textContent = 'Todo apagado.'; }
+  if (t === 'corners') { frame.fill(OFF); frame[0] = 5; frame[VW - 1] = 4; frame[(VH - 1) * VW] = 6; frame[VH * VW - 1] = FLASH; show();
+    $('testInfo').textContent = 'Deberías ver: arriba izquierda rojo, arriba derecha verde, abajo izquierda azul, abajo derecha blanco (en la parte visible). Si no coincide, cambia los ajustes de orientación.'; }
+  if (t === 'sweep') { $('testInfo').textContent = 'Una columna roja recorre la cortina de izquierda a derecha y luego una fila verde de arriba abajo.';
+    for (let x = 0; x < VW && testing; x++) { frame.fill(OFF); for (let y = 0; y < VH; y++) frame[y * VW + x] = 5; show(); await sleep(120); }
+    for (let y = 0; y < VH && testing; y++) { frame.fill(OFF); for (let x = 0; x < VW; x++) frame[y * VW + x] = 4; show(); await sleep(120); }
+    frame.fill(OFF); show(); }
+  if (t === 'speed') { $('testInfo').textContent = 'Midiendo…'; const t0 = performance.now(); let frames = 0, w0 = 0; const cnt = () => w0++;
+    while (performance.now() - t0 < 5000 && testing) { frame.fill(OFF); for (let k = 0; k < 6; k++) frame[Math.floor(Math.random() * frame.length)] = 1 + Math.floor(Math.random() * 7); show(); frames++; await sleep(16); while (sending) await sleep(5); }
+    frame.fill(OFF); show(); $('testInfo').textContent = `Cambios de pantalla completos en 5 s: ${frames} (≈ ${(frames / 5).toFixed(1)} por segundo). Para jugar bien basta con unos 8–10 por segundo.`; }
+}));
+
+// ---------------- settings ----------------
+function syncSettings() {
+  $('vHidden').textContent = S.hidden; $('bright').value = S.bright; $('vBright').textContent = S.bright + ' %';
+  $('gap').value = S.gap; $('vGap').textContent = S.gap + ' ms'; $('startLevel').value = S.startLevel; $('vStart').textContent = S.startLevel;
+  ['firstLeft','firstTop','zigzag'].forEach(k => $(k).checked = S[k]);
+}
+function relayout() { VH = H - S.hidden; frame = new Uint8Array(VW * VH); if (state !== 'idle') { state = 'idle'; cur = null; } lastKey = ''; redraw(); }
+document.querySelectorAll('[data-h]').forEach(b => b.addEventListener('click', () => { S.hidden = Math.max(0, Math.min(8, S.hidden + +b.dataset.h)); save(); syncSettings(); relayout(); }));
+$('bright').addEventListener('input', () => { S.bright = +$('bright').value; save(); syncSettings(); sent.fill(-1); lastKey = ''; redraw(); if (testing) commit(); });
+$('gap').addEventListener('input', () => { S.gap = +$('gap').value; save(); syncSettings(); });
+$('startLevel').addEventListener('input', () => { S.startLevel = +$('startLevel').value; save(); syncSettings(); });
+['firstLeft','firstTop','zigzag'].forEach(k => $(k).addEventListener('change', () => { S[k] = $(k).checked; save(); sent.fill(-1); lastKey = ''; commit(); }));
+
+syncSettings();
+board = new Uint8Array(FW * FH);
+requestAnimationFrame(tick);
+window.__tc = {frameSingle, framesMulti, paintCmd, setSeq: v => seq = v, get desired() { return desired; }, get state() { return state; }};
+}
+</script>
+</body>
+</html>
