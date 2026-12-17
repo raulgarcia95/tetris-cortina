@@ -115,10 +115,10 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 {
 const $ = id => document.getElementById(id);
 const W = 20, H = 20, N = W * H;
-const DEF = {hidden: 4, bright: 70, gap: 6, startLevel: 1, firstLeft: true, firstTop: true, zigzag: false};
+const DEF = {hidden: 0, bright: 70, gap: 6, startLevel: 1, firstLeft: true, firstTop: true, zigzag: false};
 let S = {...DEF};
-try { S = {...DEF, ...JSON.parse(localStorage.getItem('tetris-cortina') || '{}')}; } catch (e) {}
-const save = () => { try { localStorage.setItem('tetris-cortina', JSON.stringify(S)); } catch (e) {} };
+try { S = {...DEF, ...JSON.parse(localStorage.getItem('tetris-cortina-v2') || '{}')}; } catch (e) {}
+const save = () => { try { localStorage.setItem('tetris-cortina-v2', JSON.stringify(S)); } catch (e) {} };
 
 // palette: [hue degrees, saturation %, value %]
 const PAL = [[0,0,0],[185,100,100],[55,100,100],[285,100,100],[120,100,100],[0,100,100],[230,100,100],[28,100,100],[0,0,16],[0,0,100],[190,70,35],[40,100,100]];
